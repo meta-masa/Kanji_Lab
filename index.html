@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>漢字ラボ</title><link rel="stylesheet" href="style.css">
+<header><nav><h1><span>字</span>漢字ラボ</h1><div id="years"></div><button id="history">▥　学習記録</button></nav></header>
+<main><div class="bar"><div class="pager"><button id="prev" aria-label="前の字">‹</button><b id="number"></b><button id="next" aria-label="次の字">›</button><button id="list">▦　漢字一覧</button></div><div id="tabs"><button id="write">✎　書き取り</button><button id="read">▤　読み取り</button></div></div>
+<section><aside><div id="entry"></div><div class="study"><button id="hide"></button><label><input type="checkbox" id="studied">実施済み</label></div></aside>
+<article><div id="workspace"></div><div id="result" aria-live="polite"></div><div class="actions"><button id="check">答え合わせ</button></div></article></section></main>
+<footer><a href="https://meta-masa.github.io/">← 学習用アプリ一覧</a><button id="about">教材データについて</button></footer>
+<dialog><form method="dialog"><button aria-label="閉じる">×</button></form><div id="content"></div></dialog>
+<script src="data.js"></script><script src="kana.js"></script><script src="app.js"></script></html>
