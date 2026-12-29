@@ -101,3 +101,7 @@ article{padding:8px 12px}.tools{margin-bottom:6px}.actions{margin-top:7px}#check
 #response .current{box-shadow:0 0 0 3px #087c7022}
 #response .wrong{border-color:#bd542e;background:#fff1e5}
 #notice{text-align:center;color:#456272;font-size:13px;padding:12px 0}
+.board.failed{background:#fff0f4;border-color:#e58ba0}
+.errorText,#result .warning{color:#ad173a}
+#result .warning{background:#fff0f4}
+#result p{font-size:14px;margin:6px 0}

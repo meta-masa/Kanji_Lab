@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id), dialog=document.querySelector('dialog')
 let grade=0,index=11,reading=false,hidden=false,done=false,lines=[],choice='',drawing=null
+let round=0, questions=[], writingOK=false, passed=new Set()
 let char,word,answer,paths,on,kun,words,record={}
 try{record=JSON.parse(localStorage.kanjiLab||'{}');[grade,index]=record.page||[0,11]}catch{}
 function save(){
@@ -16,7 +17,7 @@ function dictionary(){
  <div class="line"><b>訓読み</b>${format(kun)}</div>
  <h3>熟語・ことば</h3><div class="words">${words.map(([w,r])=>`<div><small>${r}</small>${w}</div>`).join('')}</div>
  <div style="margin:12px 0">用例　${word.replace(char,'<u>'+char+'</u>')}</div></div>`:
- `<div class="quiz"><small>${reading?'ことば全体をひらがなで書こう':'下線を漢字一字で書こう'}</small>${reading?'<u>'+word+'</u>':word.replace(char,'<u>'+answer+'</u>')}</div>`
+ `<div class="quiz"><small>${reading?questions[round][2]+'読み　'+(round+1)+' / '+questions.length+' 問<br>ことば全体をひらがなで書こう':'下線を漢字一字で書こう'}</small>${reading?'<u>'+word+'</u>':word.replace(char,'<u>'+answer+'</u>')}</div>`
  if(show){
   const svg=document.querySelector('.hero svg')
   svg.onclick=$('play').onclick=()=>{
@@ -39,16 +40,20 @@ function mark(c,value){
  save()
 }
 $('studied').onchange=e=>mark(char,e.target.checked)
-function start(i=index){
+function start(i=index,step='new'){
+ if(step==='new'){
+  round=0;writingOK=false;passed.clear()
+ }
  $("retry")?.remove()
  index=(i+chars().length)%chars().length
  char=chars()[index]
  $('studied').checked=!!record.studied?.[char]
  ;[word,answer,paths,on,kun,words]=grades[grade][char]
+ questions=grades[grade][char][7]
  if(reading){
-  answer=grades[grade][char][6]
-  if(word==='プールで泳ぐ')word='泳ぐ'
- }
+  ;[word,answer]=questions[round]
+  if(step==='retry')passed.delete(round)
+ }else writingOK=false
  save()
  lines=[];drawing=null;choice='';done=false
  $('years').innerHTML=grades.map((_,j)=>`<button class="${j===grade?'active':''}">${j+3}年生</button>`).join('')
@@ -85,12 +90,15 @@ function start(i=index){
  canvas.onlostpointercapture=e=>{if(e.pointerId===drawing)drawing=null}
  paint()
 }
-function paint(){
+function paint(errors=[]){
+ document.querySelector('.board').classList.toggle('failed',errors.length>0)
+ document.querySelector('.missing')?.remove()
  if($('result').firstChild)$('result').replaceChildren()
  const ctx=document.querySelector('canvas').getContext('2d')
  ctx.setTransform(10,0,0,10,0,0);ctx.clearRect(0,0,109,109)
  ctx.strokeStyle='#1c334b';ctx.lineWidth=4;ctx.lineCap=ctx.lineJoin='round'
- for(const line of lines){
+ for(const [i,line] of lines.entries()){
+  ctx.strokeStyle=errors.includes(i)?'#d12243':'#1c334b'
   ctx.beginPath();ctx.moveTo(...line[0]);for(const p of line)ctx.lineTo(...p);ctx.stroke()
  }
  $('count').textContent=lines.length+' / '+paths.length+' 画'
@@ -128,7 +136,7 @@ function alignStrokes(hand,model){
  }
  return pairs.reverse()
 }
-function compareWriting(){
+function compareWriting(errors){
  const svg=document.querySelector('.board svg'), canvas=document.querySelector('canvas')
  const sample=path=>{
   const length=path.getTotalLength()
@@ -157,6 +165,7 @@ function compareWriting(){
   overlay.setAttribute('stroke',`rgb(${28-22*t},${51+102*t},${75+56*t})`)
   pairs.forEach(([a,b],i)=>{
    const shape=shapes[i]
+   if(errors.includes(i))shape.setAttribute('stroke',`rgb(${209-203*t},${34+119*t},${67+64*t})`)
    shape.setAttribute('opacity',!a?t:!b?1-t:1)
    shape.setAttribute('d','M'+(a||b).map((p,k)=>{
     const q=b?b[k]:p
@@ -166,29 +175,54 @@ function compareWriting(){
  }
  slider.oninput()
 }
-function mistake(){
+function mistakes(){
  const samples=document.querySelectorAll('.board path')
- return lines.findIndex((line,i)=>{
-  if(!samples[i])return true
+ return lines.map((line,i)=>{
+  if(!samples[i])return '余分な線'
   const hand=document.createElementNS('http://www.w3.org/2000/svg','path')
   hand.setAttribute('d','M'+line.join(' '))
   const ref=samples[i],len=ref.getTotalLength(),actual=hand.getTotalLength()
-  if(actual<.32*len||actual>len*2.4)return true
+  if(actual<.32*len||actual>len*2.4)return '長さ'
   let sum=0
   for(let j=0;j<=12;j++){
    const a=hand.getPointAtLength(actual*j/12),b=ref.getPointAtLength(len*j/12)
    sum+=Math.hypot(a.x-b.x,a.y-b.y)
   }
   const a=line[0],b=line.at(-1),p=ref.getPointAtLength(0),q=ref.getPointAtLength(len)
-  return sum/13>13||(b[0]-a[0])*(q.x-p.x)+(b[1]-a[1])*(q.y-p.y)<0
+  if((b[0]-a[0])*(q.x-p.x)+(b[1]-a[1])*(q.y-p.y)<0)return '線の向き'
+  return sum/13>13?'位置・形・書き順':''
  })
 }
 $('check').onclick=()=>{
- if(done){start(index+1);return}
+ if(done){
+  if(!reading){reading=true;round=0;start(index,'continue')}
+  else if(round+1<questions.length){round++;start(index,'continue')}
+  else{
+   if(writingOK&&passed.size===questions.length)mark(char,true)
+   reading=false;start(index+1)
+  }
+  return
+ }
  if(drawing!==null)return
  if(!reading&&lines.length!==paths.length){
   const diff=lines.length-paths.length
-  const tip=diff>0?'画多いよ。「もどす」で直そう。':'画足りないよ。続きを書こう。'
+  const refs=Array.from(document.querySelectorAll('.board path'))
+  const points=path=>Array.from({length:97},(_,k)=>path.getPointAtLength(path.getTotalLength()*k/96))
+  const source=lines.map(line=>{
+   const p=document.createElementNS('http://www.w3.org/2000/svg','path')
+   p.setAttribute('d','M'+line.join(' '));return points(p)
+  })
+  const pairs=alignStrokes(source,refs.map(points))
+  paint(pairs.flatMap(([a,b],i)=>!b?[i]:[]))
+  document.querySelector('.board').classList.add('failed')
+  if(diff<0){
+   const ghost=document.querySelector('.board svg').cloneNode(false)
+   ghost.classList.add('missing');ghost.style.display=''
+   ghost.setAttribute('stroke','#d12243');ghost.setAttribute('stroke-dasharray','2 5')
+   pairs.forEach(([a,b],i)=>{if(!a)ghost.append(refs[i].cloneNode())})
+   document.querySelector('.board').append(ghost)
+  }
+  const tip=diff>0?'画多いよ。赤い線を確認しよう。':'画足りないよ。赤い点線を確認しよう。'
   $('result').innerHTML='<p class="warning">自分の字は'+lines.length+'画、お手本は'+paths.length+'画。<br>'+Math.abs(diff)+tip+'</p>'
   return
  }
@@ -199,25 +233,38 @@ $('check').onclick=()=>{
   Array.from($('response').children).forEach((f,i)=>{f.className=f.value===answer[i]?'right':'wrong';f.disabled=true})
   $('result').textContent=correct?'正解！　'+answer:'正しい読みは「'+answer+'」'
  }else{
-  const bad=mistake()
-  correct=bad===-1
-  const msg=correct?'よくできました！ 書き順も合っています':(bad+1)+'画目の位置や向き、書き順を確認しよう'
-  document.querySelector('.tools').innerHTML='<b>'+msg+'</b>'
-  compareWriting()
+  const reasons=mistakes()
+  const bad=reasons.flatMap((r,i)=>r?[i]:[])
+  correct=!bad.length
+  writingOK=correct
+  paint(bad)
+  const msg=correct?'よくできました！ 書き順も合っています':(bad[0]+1)+'画目の'+reasons[bad[0]]+'を確認しよう。赤い線が見直すところだよ。'
+  document.querySelector('.tools').innerHTML='<b class="'+(correct?'':'errorText')+'">'+msg+'</b>'
+  compareWriting(bad)
+ }
+ if(reading){
+  if(correct)passed.add(round)
+  else passed.delete(round)
  }
  dictionary()
  const key=reading?'r':'w'
  record[key]??={}
- record[key][char]=correct
+ if(!reading||!correct||round===questions.length-1)record[key][char]=reading?passed.size===questions.length:correct
  save()
- $('check').textContent='次の漢字へ →'
+ const last=reading&&round===questions.length-1
+ $('check').textContent=!reading?'読み取りへ →':last?'次の漢字へ →':'次の読みへ →'
+ if(last){
+  const notice=document.createElement('p')
+  notice.textContent=writingOK&&passed.size===questions.length?'全問正解！ 次へ進むと実施済みになります。':'読み取り '+passed.size+' / '+questions.length+'問正解。書き取りと読み取りを全部正解すると実施済みになります。'
+  $('result').append(notice)
+ }
  $('check').insertAdjacentHTML('beforebegin','<button id="retry" style="white-space:nowrap">もう一度</button>')
- $('retry').onclick=()=>start()
+ $('retry').onclick=()=>start(index,'retry')
 }
 $('hide').onclick=()=>{hidden=!hidden;dictionary()}
 $('prev').onclick=()=>start(index-1)
-$('next').onclick=()=>start(index+1)
-$('read').onclick=()=>{reading=true;start()}
+$('next').onclick=()=>{if(done&&reading&&round===questions.length-1)$('check').click();else start(index+1)}
+$('read').onclick=()=>{if(!reading){reading=true;start(index,'continue')}}
 $('write').onclick=()=>{reading=false;start()}
 function modal(html){$('content').innerHTML=html;dialog.showModal()}
 $('list').onclick=()=>{
