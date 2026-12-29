@@ -105,3 +105,15 @@ article{padding:8px 12px}.tools{margin-bottom:6px}.actions{margin-top:7px}#check
 .errorText,#result .warning{color:#ad173a}
 #result .warning{background:#fff0f4}
 #result p{font-size:14px;margin:6px 0}
+
+/* Keep page scrolling and pinch zoom, but suppress double-tap zoom. */
+html,body,dialog,button,label,input{touch-action:manipulation}
+.board,.board canvas{touch-action:none}
+.board,.board canvas,button,.study label,#response input{
+ -webkit-touch-callout:none;
+ -webkit-user-select:none;
+ user-select:none;
+}
+@media (any-pointer:coarse){
+ #search{font-size:max(16px,1rem)}
+}
