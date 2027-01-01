@@ -117,3 +117,10 @@ html,body,dialog,button,label,input{touch-action:manipulation}
 @media (any-pointer:coarse){
  #search{font-size:max(16px,1rem)}
 }
+.readingWord{display:inline-block;margin-top:16px;font-size:clamp(23px,3vw,35px);color:#087c70;line-height:1.9}
+.readingWord rt{font-size:.5em;color:#1c334b}
+.readingHelp{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:14px;margin-bottom:10px}
+#reveal{padding:7px 12px;color:#087c70}
+.solution{text-align:center;font-size:26px;line-height:1.9}
+.solution strong{color:#087c70}
+@media(max-width:680px){.readingWord{margin-top:3px}.readingHelp{font-size:13px;margin-bottom:6px}}

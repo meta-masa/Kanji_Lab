@@ -9,6 +9,39 @@ function save(){
 }
 const chars=()=>Object.keys(grades[grade])
 const model=(color='#1c334b')=>'<svg viewBox="0 0 109 109" fill="none" stroke="'+color+'" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">'+paths.map(d=>'<path d="'+d+'"/>').join('')+'</svg>'
+function pickQuestions(pool){
+ // Weighted sampling without replacement. Prefer common vocabulary and
+ // include both readings when the pool supports them.
+ const remaining=pool.slice(),picked=[]
+ for(const type of ['音','訓',null]){
+  const fresh=remaining.filter(q=>!picked.some(a=>a[1]===q[1]))
+  const options=fresh.filter(q=>!type||q[2]===type)
+  const candidates=options.length?options:fresh
+  const weights=candidates.map(q=>(q[4]??1)*(picked.some(a=>a[0].slice(0,2)===q[0].slice(0,2))?.18:1))
+  let n=Math.random()*weights.reduce((a,b)=>a+b,0)
+  const chosen=candidates[weights.findIndex(w=>(n-=w)<0)]||candidates.at(-1)
+  picked.push(chosen)
+  remaining.splice(remaining.indexOf(chosen),1)
+ }
+ return picked
+}
+function promptWord(){
+ const ruby=questions[round][3]||{}
+ return [...word].map((k,i)=>ruby[i]?'<ruby>'+k+'<rt>'+ruby[i]+'</rt></ruby>':k).join('')
+}
+function nextUnstudied(newGrade=false){
+ const all=chars()
+ const pending=all.map((c,i)=>i).filter(i=>!record.studied?.[all[i]])
+ const others=pending.filter(i=>newGrade||i!==index)
+ reading=false
+ if(!pending.length){
+  start(newGrade?0:index)
+  modal('<h2>'+(grade+3)+'年生の漢字はすべて実施済みです！</h2><p>ほかの学年を選ぶか、漢字一覧から復習したい字を選んでね。</p>')
+  return
+ }
+ const options=others.length?others:pending
+ start(options[Math.floor(Math.random()*options.length)])
+}
 function dictionary(){
  const show=done||(!hidden&&!reading)
  const format=a=>a.map(x=>x.replaceAll('.','').replaceAll('-','')).join('、')||'—'
@@ -17,7 +50,7 @@ function dictionary(){
  <div class="line"><b>訓読み</b>${format(kun)}</div>
  <h3>熟語・ことば</h3><div class="words">${words.map(([w,r])=>`<div><small>${r}</small>${w}</div>`).join('')}</div>
  <div style="margin:12px 0">用例　${word.replace(char,'<u>'+char+'</u>')}</div></div>`:
- `<div class="quiz"><small>${reading?questions[round][2]+'読み　'+(round+1)+' / '+questions.length+' 問<br>ことば全体をひらがなで書こう':'下線を漢字一字で書こう'}</small>${reading?'<u>'+word+'</u>':word.replace(char,'<u>'+answer+'</u>')}</div>`
+ `<div class="quiz"><small>${reading?questions[round][2]+'読み　'+(round+1)+' / '+questions.length+' 問<br>ことば全体をひらがなで書こう':'下線を漢字一字で書こう'}</small>${reading?'<span class="readingWord">'+promptWord()+'</span>':word.replace(char,'<u>'+answer+'</u>')}</div>`
  if(show){
   const svg=document.querySelector('.hero svg')
   svg.onclick=$('play').onclick=()=>{
@@ -49,7 +82,7 @@ function start(i=index,step='new'){
  char=chars()[index]
  $('studied').checked=!!record.studied?.[char]
  ;[word,answer,paths,on,kun,words]=grades[grade][char]
- questions=grades[grade][char][7]
+ if(step==='new')questions=pickQuestions(grades[grade][char][7])
  if(reading){
   ;[word,answer]=questions[round]
   if(step==='retry')passed.delete(round)
@@ -57,7 +90,7 @@ function start(i=index,step='new'){
  save()
  lines=[];drawing=null;choice='';done=false
  $('years').innerHTML=grades.map((_,j)=>`<button class="${j===grade?'active':''}">${j+3}年生</button>`).join('')
- Array.from($('years').children).forEach((b,j)=>b.onclick=()=>{if(j!==grade){grade=j;start(0)}})
+ Array.from($('years').children).forEach((b,j)=>b.onclick=()=>{if(j!==grade){grade=j;nextUnstudied(true)}})
  $('number').textContent=(index+1)+' / '+chars().length
  $('write').className=reading?'':'active'
  $('read').className=reading?'active':''
@@ -199,7 +232,7 @@ $('check').onclick=()=>{
   else if(round+1<questions.length){round++;start(index,'continue')}
   else{
    if(writingOK&&passed.size===questions.length)mark(char,true)
-   reading=false;start(index+1)
+   nextUnstudied()
   }
   return
  }
@@ -227,11 +260,15 @@ $('check').onclick=()=>{
   return
  }
  done=true
- let correct=choice===answer
+ const assisted=reading&&$('reveal').dataset.used==='yes'
+ let correct=choice===answer&&!assisted
  if(reading){
   $('workspace').replaceChildren($('response'))
   Array.from($('response').children).forEach((f,i)=>{f.className=f.value===answer[i]?'right':'wrong';f.disabled=true})
-  $('result').textContent=correct?'正解！　'+answer:'正しい読みは「'+answer+'」'
+  if(assisted){
+   $('response').remove()
+   $('result').innerHTML='<div class="solution">'+word+'<br><strong>'+answer+'</strong></div><p>「もう一度」で正解すると記録できます。</p>'
+  }else $('result').textContent=correct?'正解！　'+answer:'正しい読みは「'+answer+'」'
  }else{
   const reasons=mistakes()
   const bad=reasons.flatMap((r,i)=>r?[i]:[])
@@ -263,7 +300,7 @@ $('check').onclick=()=>{
 }
 $('hide').onclick=()=>{hidden=!hidden;dictionary()}
 $('prev').onclick=()=>start(index-1)
-$('next').onclick=()=>{if(done&&reading&&round===questions.length-1)$('check').click();else start(index+1)}
+$('next').onclick=()=>{if(done&&reading&&round===questions.length-1)$('check').click();else nextUnstudied()}
 $('read').onclick=()=>{if(!reading){reading=true;start(index,'continue')}}
 $('write').onclick=()=>{reading=false;start()}
 function modal(html){$('content').innerHTML=html;dialog.showModal()}
@@ -328,12 +365,17 @@ function recognize(ink){
  }).sort((a,b)=>a[1]-b[1]).slice(0,6).map(pair=>pair[0])
 }
 function readingPad(){
- $('workspace').innerHTML=`<div id="response"></div>
+ $('workspace').innerHTML=`<div class="readingHelp"><span>ひらがなで答えよう</span><button id="reveal">答えを見る</button></div><div id="response"></div>
  <div class="tools"><b id="slotLabel"></b><button id="erase">一字消す</button></div>
  <div class="board" id="pad"><canvas width="654" height="654" aria-label="ひらがなの手書き欄"></canvas></div>
  <div id="notice" aria-live="polite"></div>
  <div class="tools"><button id="sizeKey">大⇄小</button><button id="back">↶ もどす</button><button id="resetInk">書き直す</button></div>`
  const canvas=$('pad').firstElementChild,ctx=canvas.getContext('2d')
+ $('reveal').onclick=()=>{
+  $('reveal').dataset.used='yes'
+  $('check').disabled=false
+  $('check').click()
+ }
  const ink=[]
  let pointer=null,selected=0,timer,last=-1
  const fields=Array.from(answer,(_,i)=>{
